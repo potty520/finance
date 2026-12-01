@@ -21,31 +21,26 @@
         WHERE s.deleted = 0
           AND s.is_leaf = 1
           AND s.category_code IN ('INCOME', 'COST', 'EXPENSE')
+          AND NOT (s.category_code = 'COST' AND s.subject_code REGEXP '^(5101|5201|5301|5501|5601)')
         ORDER BY s.category_code, s.subject_code
     </select>
 
     <select id="selectCashFlowItems" resultType="map">
-        SELECT c.item_code  AS itemCode,
-               c.item_name  AS itemName,
-               c.direction  AS direction,
-               CASE
-                   WHEN CAST(SUBSTRING(c.item_code, 3) AS UNSIGNED) &lt;= 7 THEN 'operating'
-                   WHEN CAST(SUBSTRING(c.item_code, 3) AS UNSIGNED) &lt;= 10 THEN 'investing'
-                   ELSE 'financing'
-               END AS flowGroup,
-               COALESCE(j.amount, 0) AS amount
-        FROM gl_cash_flow_item c
-        LEFT JOIN (
-            SELECT SUBSTRING_INDEX(j.summary, '|', 1) AS item_code,
-                   SUM(CASE WHEN j.trans_type = 'IN' THEN j.amount ELSE -j.amount END) AS amount
-            FROM cash_journal j
-            WHERE j.deleted = 0
-              AND j.status = 'POSTED'
-              AND DATE_FORMAT(j.trans_date, '%Y%m') = CONCAT(#{year}, LPAD(#{period}, 2, '0'))
-              AND j.summary LIKE 'CF%|%'
-            GROUP BY SUBSTRING_INDEX(j.summary, '|', 1)
-        ) j ON j.item_code = c.item_code
-        WHERE c.deleted = 0
+        SELECT COALESCE(c.item_code, 'UNCLASSIFIED') AS itemCode,
+               COALESCE(c.item_name, '未分类现金流') AS itemName,
+               c.direction AS direction,
+               COALESCE(c.activity_group, 'unclassified') AS flowGroup,
+               COUNT(*) AS journalCount,
+               SUM(CASE WHEN j.trans_type = 'IN' THEN j.amount ELSE -j.amount END) AS amount
+        FROM cash_journal j
+        LEFT JOIN gl_cash_flow_item c
+            ON c.item_code = COALESCE(NULLIF(j.cash_flow_code, ''),
+                 CASE WHEN j.summary LIKE 'CF%|%' THEN SUBSTRING_INDEX(j.summary, '|', 1) END)
+           AND c.deleted = 0 AND c.activity_group IN ('operating', 'investing', 'financing')
+        WHERE j.deleted = 0 AND j.status = 'POSTED'
+          AND j.trans_type IN ('IN', 'OUT')
+          AND DATE_FORMAT(j.trans_date, '%Y%m') = CONCAT(#{year}, LPAD(#{period}, 2, '0'))
+        GROUP BY c.item_code, c.item_name, c.direction, c.activity_group, c.sort_order
         ORDER BY c.sort_order, c.item_code
     </select>
 

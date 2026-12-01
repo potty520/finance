@@ -268,6 +268,7 @@ CREATE TABLE `cash_bill` (
 DROP TABLE IF EXISTS `cash_journal`;
 CREATE TABLE `cash_journal` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `cash_flow_code` VARCHAR(64),
   `account_id` BIGINT,
   `account_code` VARCHAR(255),
   `trans_date` DATE,
@@ -637,6 +638,7 @@ CREATE TABLE `gl_balance` (
 DROP TABLE IF EXISTS `gl_cash_flow_item`;
 CREATE TABLE `gl_cash_flow_item` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `activity_group` VARCHAR(16),
   `item_code` VARCHAR(64),
   `item_name` VARCHAR(128),
   `parent_id` BIGINT,
@@ -1039,6 +1041,16 @@ CREATE TABLE `sys_user` (
 DROP TABLE IF EXISTS `wf_approval_config`;
 CREATE TABLE `wf_approval_config` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `flow_code` VARCHAR(64),
+  `flow_name` VARCHAR(128),
+  `business_type` VARCHAR(64),
+  `business_no` VARCHAR(64),
+  `business_id` BIGINT,
+  `current_node` VARCHAR(128),
+  `current_level` INT,
+  `initiator` BIGINT,
+  `initiator_name` VARCHAR(128),
+  `finish_time` DATETIME,
   `doc_type` VARCHAR(255),
   `doc_type_name` VARCHAR(255),
   `approver_ids` VARCHAR(255),
@@ -1054,6 +1066,17 @@ CREATE TABLE `wf_approval_config` (
 DROP TABLE IF EXISTS `wf_approval_record`;
 CREATE TABLE `wf_approval_record` (
   `id` BIGINT NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `instance_id` BIGINT,
+  `flow_code` VARCHAR(64),
+  `business_type` VARCHAR(64),
+  `business_no` VARCHAR(64),
+  `business_id` BIGINT,
+  `level` INT,
+  `node_name` VARCHAR(128),
+  `assignee` BIGINT,
+  `assignee_name` VARCHAR(128),
+  `create_time` DATETIME,
+  `handle_time` DATETIME,
   `doc_type` VARCHAR(255),
   `doc_id` BIGINT,
   `doc_no` VARCHAR(255),

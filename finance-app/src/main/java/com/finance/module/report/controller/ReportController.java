@@ -133,6 +133,16 @@ public class ReportController {
     // ==================== 内部工具方法 ====================
 
     @SuppressWarnings("unchecked")
+    private String[] balanceSection(List<Map<String, Object>> items, String label, String category) {
+        List<String> section = new java.util.ArrayList<>();
+        section.add(label);
+        if (items != null) for (Map<String, Object> item : items) {
+            boolean include = category == null ? "asset".equals(item.get("type")) : category.equals(item.get("category"));
+            if (include) section.add(String.valueOf(item.get("code")));
+        }
+        return section.toArray(new String[0]);
+    }
+
     private void printHtml(HttpServletResponse response, String title, Map<String, Object> data) throws Exception {
         response.setContentType("text/html;charset=UTF-8");
         PrintWriter w = response.getWriter();
@@ -175,15 +185,9 @@ public class ReportController {
             java.util.Map<String, Map<String, Object>> codeMap = new java.util.HashMap<>();
             if (items != null) for (Map<String, Object> it : items) codeMap.put(String.valueOf(it.get("code")), it);
 
-            String[][] assetSections = {
-                {"流动资产：","1001","1002","1012","1101","1102","1121","1122","1123","1124","1131","1132","1221","1231","1301","1401","1402","1403","1404","1405","1406","1407","1408","1411","1412","1413","1421","1431","1441","1461","1471","1481","1482"},
-                {"非流动资产：","1501","1502","1503","1504","1511","1512","1521","1522","1523","1531","1532","1541","1601","1602","1603","1604","1605","1606","1611","1621","1622","1631","1632","1701","1702","1703","1711","1712","1801","1802","1811","1901"},
-            };
-            String[][] liabSections = {
-                {"流动负债：","2001","2002","2101","2111","2201","2202","2203","2204","2211","22210101","22210102","22210103","22210104","22210105","22210106","22210107","22210108","222102","222103","222104","222105","222106","222107","222108","222109","222110","222111","222112","222113","222114","222115","2231","2232","2233","2234","2241","2401","2402","2712"},
-                {"非流动负债：","2501","2502","2701","2702","2711","2801"},
-                {"所有者权益：","4001","4002","4003","4101","4102","4103","4104","4105","4201","4301"},
-            };
+            String[][] assetSections = {balanceSection(items, "资产：", null)};
+            String[][] liabSections = {balanceSection(items, "负债：", "LIAB"),
+                    balanceSection(items, "所有者权益：", "EQUITY")};
 
             java.util.List<String[]> assetRows = new java.util.ArrayList<>();
             int lnA = 0; double at = 0;
@@ -194,8 +198,8 @@ public class ReportController {
                     Map<String, Object> it = codeMap.get(sec[i]);
                     if (it == null) continue;
                     lnA++;
-                    double eb = Math.abs(toAmount(it.get("endBalance")));
-                    double bb = Math.abs(toAmount(it.get("beginBalance")));
+                    double eb = toAmount(it.get("endBalance"));
+                    double bb = toAmount(it.get("beginBalance"));
                     sub += eb;
                     assetRows.add(new String[]{"　" + it.get("name"), String.valueOf(lnA), fmtNum(eb), fmtNum(bb), "item"});
                 }
@@ -213,8 +217,8 @@ public class ReportController {
                     Map<String, Object> it = codeMap.get(sec[i]);
                     if (it == null) continue;
                     lnL++;
-                    double eb = Math.abs(toAmount(it.get("endBalance")));
-                    double bb = Math.abs(toAmount(it.get("beginBalance")));
+                    double eb = toAmount(it.get("endBalance"));
+                    double bb = toAmount(it.get("beginBalance"));
                     sub += eb;
                     liabRows.add(new String[]{"　" + it.get("name"), String.valueOf(lnL), fmtNum(eb), fmtNum(bb), "item"});
                 }
@@ -224,8 +228,8 @@ public class ReportController {
             liabRows.add(new String[]{"负债和所有者权益总计", "", fmtNum(lt), "", "total grand"});
 
             w.println("<table>");
-            w.println("<tr><th>资产</th><th style='width:40px'>行次</th><th style='width:100px'>期末余额</th><th style='width:100px'>年初余额</th>" +
-                "<th style='width:10px'></th><th>负债和所有者权益</th><th style='width:40px'>行次</th><th style='width:100px'>期末余额</th><th style='width:100px'>年初余额</th></tr>");
+            w.println("<tr><th>资产</th><th style='width:40px'>行次</th><th style='width:100px'>期末余额</th><th style='width:100px'>期初余额</th>" +
+                "<th style='width:10px'></th><th>负债和所有者权益</th><th style='width:40px'>行次</th><th style='width:100px'>期末余额</th><th style='width:100px'>期初余额</th></tr>");
             int maxR = Math.max(assetRows.size(), liabRows.size());
             for (int i = 0; i < maxR; i++) {
                 String[] al = i < assetRows.size() ? assetRows.get(i) : new String[]{"", "", "", "", ""};
@@ -304,7 +308,6 @@ public class ReportController {
             w.println("</table>");
         } else if ("现金流量表".equals(title)) {
             int ln2 = 0;
-            double netTotal = 0;
             java.util.List<String[]> cfRows = new java.util.ArrayList<>();
 
             String[][] cfSecs = {
@@ -324,23 +327,16 @@ public class ReportController {
                         cfRows.add(new String[]{"　" + it.getOrDefault("name", ""), String.valueOf(++ln2), fmtNum(amt), "item"});
                     }
                 }
-                netTotal += sub;
                 String label = sec[0].replace("经营活动产生的现金流量", "经营活动产生的现金流量净额")
                     .replace("投资活动产生的现金流量", "投资活动产生的现金流量净额")
                     .replace("筹资活动产生的现金流量", "筹资活动产生的现金流量净额");
                 cfRows.add(new String[]{label, "", fmtNum(sub), "subtotal"});
             }
 
-            double exch = toAmountOrZero(data.get("exchangeEffect"));
-            cfRows.add(new String[]{"四、汇率变动对现金的影响", "", "", "section"});
-            cfRows.add(new String[]{"　汇率变动对现金的影响", String.valueOf(++ln2), fmtNum(exch), "item"});
-            netTotal += exch;
-
-            cfRows.add(new String[]{"五、现金及现金等价物净增加额", "", fmtNum(netTotal), "net"});
-            double begC = toAmountOrZero(data.get("beginCash"));
-            cfRows.add(new String[]{"　加：期初现金及现金等价物余额", "", fmtNum(begC), "item"});
-            double endC = begC + netTotal;
-            cfRows.add(new String[]{"六、期末现金及现金等价物余额", "", fmtNum(endC), "grand"});
+            if (toAmountOrZero(data.get("unclassifiedCount")) > 0) {
+                cfRows.add(new String[]{"未分类现金流", "", fmtNum(toAmountOrZero(data.get("unclassified"))), "subtotal"});
+            }
+            cfRows.add(new String[]{"日记账现金净流量", "", fmtNum(toAmountOrZero(data.get("net"))), "grand"});
 
             w.println("<table>");
             w.println("<tr><th>项目</th><th style='width:40px'>行次</th><th style='width:120px'>本期金额</th></tr>");
@@ -435,14 +431,18 @@ public class ReportController {
             writeCashFlowSection(w, "经营活动", data.get("operatingItems"));
             writeCashFlowSection(w, "投资活动", data.get("investingItems"));
             writeCashFlowSection(w, "筹资活动", data.get("financingItems"));
+            if (toAmountOrZero(data.get("unclassifiedCount")) > 0) {
+                w.write("未分类,未分类现金流," + data.get("unclassified") + "\n");
+            }
+            w.write("合计,日记账现金净流量," + data.get("net") + "\n");
         } else {
             w.write("项目,本期金额,本年累计\n");
             if (items != null) {
                 for (Map<String, Object> item : items) {
                     w.write(String.format("%s,%s,%s\n",
                             item.getOrDefault("name", ""),
-                            item.getOrDefault("currentAmount", ""),
-                            item.getOrDefault("cumulativeAmount", "")));
+                            item.getOrDefault("current", ""),
+                            item.getOrDefault("cumulative", "")));
                 }
             }
         }
@@ -536,15 +536,9 @@ public class ReportController {
         sheet.setColumnWidth(7, 14 * 256);
         sheet.setColumnWidth(8, 14 * 256);
 
-        String[][] assetSections = {
-            {"流动资产：", "1001","1002","1012","1101","1102","1121","1122","1123","1124","1131","1132","1221","1231","1301","1401","1402","1403","1404","1405","1406","1407","1408","1411","1412","1413","1421","1431","1441","1461","1471","1481","1482"},
-            {"非流动资产：", "1501","1502","1503","1504","1511","1512","1521","1522","1523","1531","1532","1541","1601","1602","1603","1604","1605","1606","1611","1621","1622","1631","1632","1701","1702","1703","1711","1712","1801","1802","1811","1901"},
-        };
-        String[][] liabSections = {
-            {"流动负债：", "2001","2002","2101","2111","2201","2202","2203","2204","2211","22210101","22210102","22210103","22210104","22210105","22210106","22210107","22210108","222102","222103","222104","222105","222106","222107","222108","222109","222110","222111","222112","222113","222114","222115","2231","2232","2233","2234","2241","2401","2402","2712"},
-            {"非流动负债：", "2501","2502","2701","2702","2711","2801"},
-            {"所有者权益：", "4001","4002","4003","4101","4102","4103","4104","4105","4201","4301"},
-        };
+        String[][] assetSections = {balanceSection(items, "资产：", null)};
+        String[][] liabSections = {balanceSection(items, "负债：", "LIAB"),
+                balanceSection(items, "所有者权益：", "EQUITY")};
 
         // 建立 code→item 映射
         java.util.Map<String, Map<String, Object>> codeMap = new java.util.HashMap<>();
@@ -553,9 +547,9 @@ public class ReportController {
         // 表头行
         Row hr = sheet.createRow(startRow);
         createCell(hr, 0, "资产", header); createCell(hr, 1, "行次", header);
-        createCell(hr, 2, "期末余额", header); createCell(hr, 3, "年初余额", header);
+        createCell(hr, 2, "期末余额", header); createCell(hr, 3, "期初余额", header);
         createCell(hr, 5, "负债和所有者权益", header); createCell(hr, 6, "行次", header);
-        createCell(hr, 7, "期末余额", header); createCell(hr, 8, "年初余额", header);
+        createCell(hr, 7, "期末余额", header); createCell(hr, 8, "期初余额", header);
 
         int r = startRow + 1;
         int lnAsset = 0;
@@ -568,8 +562,8 @@ public class ReportController {
                 Map<String, Object> it = codeMap.get(sec[i]);
                 if (it == null) continue;
                 lnAsset++;
-                double eb = Math.abs(toAmount(it.get("endBalance")));
-                double bb = Math.abs(toAmount(it.get("beginBalance")));
+                double eb = toAmount(it.get("endBalance"));
+                double bb = toAmount(it.get("beginBalance"));
                 sub += eb;
                 assetList.add(rowItem("　" + it.get("name"), lnAsset, eb, bb, false));
             }
@@ -588,8 +582,8 @@ public class ReportController {
                 Map<String, Object> it = codeMap.get(sec[i]);
                 if (it == null) continue;
                 lnLiab++;
-                double eb = Math.abs(toAmount(it.get("endBalance")));
-                double bb = Math.abs(toAmount(it.get("beginBalance")));
+                double eb = toAmount(it.get("endBalance"));
+                double bb = toAmount(it.get("beginBalance"));
                 sub += eb;
                 liabList.add(rowItem("　" + it.get("name"), lnLiab, eb, bb, false));
             }
@@ -748,7 +742,6 @@ public class ReportController {
 
         java.util.List<String[]> rows = new java.util.ArrayList<>();
         int ln = 0;
-        double netTotal = 0;
 
         String[][] sections = {
             {"一、经营活动产生的现金流量", "operatingItems"},
@@ -767,26 +760,15 @@ public class ReportController {
                     rows.add(new String[]{"　" + it.getOrDefault("name", ""), String.valueOf(++ln), fmtStr(amt), "item"});
                 }
             }
-            netTotal += sub;
             rows.add(new String[]{sec[0].replace("经营活动产生的现金流量", "经营活动产生的现金流量净额")
                 .replace("投资活动产生的现金流量", "投资活动产生的现金流量净额")
                 .replace("筹资活动产生的现金流量", "筹资活动产生的现金流量净额"), null, fmtStr(sub), "subtotal"});
         }
 
-        // 汇率变动
-        double exch = toAmountOrZero(data.get("exchangeEffect"));
-        rows.add(new String[]{"四、汇率变动对现金的影响", null, null, "section", "ignore"});
-        rows.add(new String[]{"　汇率变动对现金的影响", String.valueOf(++ln), fmtStr(exch), "item"});
-        netTotal += exch;
-
-        // 净增加额
-        rows.add(new String[]{"五、现金及现金等价物净增加额", null, fmtStr(netTotal), "net"});
-
-        double beg = toAmountOrZero(data.get("beginCash"));
-        rows.add(new String[]{"　加：期初现金及现金等价物余额", null, fmtStr(beg), "item"});
-
-        double end = beg + netTotal;
-        rows.add(new String[]{"六、期末现金及现金等价物余额", null, fmtStr(end), "grand"});
+        if (toAmountOrZero(data.get("unclassifiedCount")) > 0) {
+            rows.add(new String[]{"未分类现金流", null, fmtStr(toAmountOrZero(data.get("unclassified"))), "subtotal"});
+        }
+        rows.add(new String[]{"日记账现金净流量", null, fmtStr(toAmountOrZero(data.get("net"))), "grand"});
 
         int r = startRow + 1;
         for (String[] row : rows) {

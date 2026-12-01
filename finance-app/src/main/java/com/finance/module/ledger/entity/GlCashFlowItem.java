@@ -28,6 +28,8 @@ public class GlCashFlowItem implements Serializable {
 
     private String flowType;
 
+    private String activityGroup;
+
     private Integer sortOrder;
 
     private Integer status;

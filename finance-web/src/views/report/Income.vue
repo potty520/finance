@@ -45,7 +45,7 @@ import { reactive, computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 
-const query = reactive({ fiscalYear: 2026, fiscalPeriod: 6 })
+const query = reactive({ fiscalYear: new Date().getFullYear(), fiscalPeriod: new Date().getMonth() + 1 })
 const raw = reactive({ items: [], revenue: 0, cost: 0, expense: 0, profit: 0, profitYear: 0 })
 
 const codeMap = {}

@@ -27,6 +27,7 @@ public class CashDaily implements Serializable {
     private BigDecimal amount;
     private String subjectCode;
     private String summary;
+    private String cashFlowCode;
     private Long voucherId;
     private String source;
     private Long sourceId;

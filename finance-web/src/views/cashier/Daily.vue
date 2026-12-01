@@ -17,7 +17,7 @@
       <el-table-column prop="accountName" label="账户" width="160" />
       <el-table-column prop="ioType" label="收/付" width="80">
         <template #default="{ row }">
-          <el-tag :type="row.ioType === '1' ? 'success' : 'danger'">{{ row.ioType === '1' ? '收入' : '支出' }}</el-tag>
+          <el-tag :type="row.transType === 'IN' ? 'success' : 'danger'">{{ row.transType === 'IN' ? '收入' : '支出' }}</el-tag>
         </template>
       </el-table-column>
       <el-table-column prop="summary" label="摘要" />
@@ -52,12 +52,18 @@
           </el-select>
         </el-form-item>
         <el-form-item label="收/付">
-          <el-radio-group v-model="form.ioType">
-            <el-radio value="1">收入</el-radio>
-            <el-radio value="2">支出</el-radio>
+          <el-radio-group v-model="form.transType" @change="form.cashFlowCode = null">
+            <el-radio value="IN">收入</el-radio>
+            <el-radio value="OUT">支出</el-radio>
           </el-radio-group>
         </el-form-item>
         <el-form-item label="金额"><el-input-number v-model="form.amount" :precision="2" :min="0" /></el-form-item>
+        <el-form-item label="现金流项目">
+          <el-select v-model="form.cashFlowCode" filterable style="width:100%">
+            <el-option v-for="item in flowItems.filter(item => item.direction === form.transType && item.activityGroup)"
+              :key="item.itemCode" :label="item.itemName" :value="item.itemCode" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="摘要"><el-input v-model="form.summary" /></el-form-item>
         <el-form-item label="对方科目"><el-input v-model="form.oppositeSubject" /></el-form-item>
       </el-form>
@@ -74,15 +80,15 @@ import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
 import request from '@/utils/request'
-import { IO_TYPE_MAP2 } from '@/constants/enums'
 
 const loading = ref(false)
 const accounts = ref([])
+const flowItems = ref([])
 const data = reactive({ list: [], total: 0 })
 const pager = reactive({ pageNum: 1, pageSize: 10 })
 const query = reactive({ accountId: null, date: '' })
 const dialog = reactive({ visible: false, title: '' })
-const form = reactive({ id: null, billNo: '', transDate: '', accountId: null, accountName: '', ioType: '1', amount: 0, summary: '', oppositeSubject: '' })
+const form = reactive({ id: null, billNo: '', transDate: '', accountId: null, accountName: '', transType: 'IN', cashFlowCode: null, amount: 0, summary: '', oppositeSubject: '' })
 
 const loadAccounts = async () => {
   const res = await request({ url: '/cashier/account/list', method: 'get' })
@@ -96,8 +102,8 @@ const loadData = async () => {
     data.total = res.data.total || 0
   } finally { loading.value = false }
 }
-const onAdd = () => { Object.assign(form, { id: null, billNo: 'CASH-' + Date.now() }); dialog.title = '新增'; dialog.visible = true }
-const onEdit = (row) => { Object.assign(form, row); dialog.title = '编辑'; dialog.visible = true }
+const onAdd = () => { Object.assign(form, { id: null, billNo: 'CASH-' + Date.now(), transDate: '', accountId: null, transType: 'IN', cashFlowCode: null, amount: 0, summary: '', oppositeSubject: '' }); dialog.title = '新增'; dialog.visible = true }
+const onEdit = (row) => { Object.assign(form, row, { cashFlowCode: row.cashFlowCode || null }); dialog.title = '编辑'; dialog.visible = true }
 const onSave = async () => {
   if (form.id) await request({ url: '/cashier/daily', method: 'put', data: form })
   else await request({ url: '/cashier/daily', method: 'post', data: form })
@@ -109,5 +115,10 @@ const onDel = async (row) => {
   loadData()
 }
 
-onMounted(() => { loadAccounts(); loadData() })
+onMounted(async () => {
+  loadAccounts()
+  loadData()
+  const res = await request({ url: '/ledger/cashFlow/list', method: 'get' })
+  flowItems.value = res.data || []
+})
 </script>

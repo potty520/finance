@@ -38,7 +38,7 @@
            AND b.period_code = CONCAT(#{year}, LPAD(#{period}, 2, '0'))
         WHERE s.deleted = 0
           AND s.is_leaf = 1
-          AND s.category_code IN ('ASSET', 'LIAB', 'EQUITY')
+          AND s.category_code IN ('ASSET', 'LIAB', 'EQUITY', 'INCOME', 'EXPENSE', 'COST')
         ORDER BY s.category_code, s.subject_code
     </select>
 

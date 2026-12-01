@@ -26,17 +26,20 @@ public class ReportServiceImpl {
         BigDecimal liabTotal = BigDecimal.ZERO;
         BigDecimal equityTotal = BigDecimal.ZERO;
 
+        BigDecimal unclosedProfit = BigDecimal.ZERO;
+        BigDecimal openingUnclosedProfit = BigDecimal.ZERO;
+        Map<String, Object> profitItem = null;
+
         for (Map<String, Object> row : rows) {
             String categoryCode = String.valueOf(row.get("categoryCode"));
-            String balanceDirection = String.valueOf(row.get("balanceDirection"));
+            String subjectCode = String.valueOf(row.get("subjectCode"));
+            boolean asset = "ASSET".equals(categoryCode)
+                    || ("COST".equals(categoryCode) && subjectCode.matches("(5101|5201|5301|5501|5601).*"));
+            String statementDirection = asset ? "DEBIT" : "CREDIT";
             BigDecimal beginBalance = netBalance(
-                    toDecimal(row.get("openingDebit")),
-                    toDecimal(row.get("openingCredit")),
-                    balanceDirection);
+                    toDecimal(row.get("openingDebit")), toDecimal(row.get("openingCredit")), statementDirection);
             BigDecimal endBalance = netBalance(
-                    toDecimal(row.get("endingDebit")),
-                    toDecimal(row.get("endingCredit")),
-                    balanceDirection);
+                    toDecimal(row.get("endingDebit")), toDecimal(row.get("endingCredit")), statementDirection);
 
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("code", row.get("subjectCode"));
@@ -45,7 +48,7 @@ public class ReportServiceImpl {
             item.put("beginBalance", beginBalance);
             item.put("endBalance", endBalance);
 
-            if ("ASSET".equals(categoryCode)) {
+            if (asset) {
                 item.put("type", "asset");
                 assetTotal = assetTotal.add(endBalance);
             } else if ("LIAB".equals(categoryCode)) {
@@ -54,11 +57,26 @@ public class ReportServiceImpl {
             } else if ("EQUITY".equals(categoryCode)) {
                 item.put("type", "liab");
                 equityTotal = equityTotal.add(endBalance);
+                if ("4103".equals(subjectCode)) profitItem = item;
             } else {
+                unclosedProfit = unclosedProfit.add(endBalance);
+                openingUnclosedProfit = openingUnclosedProfit.add(beginBalance);
                 continue;
             }
             items.add(item);
         }
+
+        if (profitItem == null) {
+            profitItem = new LinkedHashMap<>();
+            profitItem.put("code", "4103");
+            profitItem.put("name", "本年利润");
+            profitItem.put("category", "EQUITY");
+            profitItem.put("type", "liab");
+            items.add(profitItem);
+        }
+        profitItem.put("endBalance", toDecimal(profitItem.get("endBalance")).add(unclosedProfit));
+        profitItem.put("beginBalance", toDecimal(profitItem.get("beginBalance")).add(openingUnclosedProfit));
+        equityTotal = equityTotal.add(unclosedProfit);
 
         Map<String, Object> report = new LinkedHashMap<>();
         report.put("title", "资产负债表");
@@ -69,6 +87,7 @@ public class ReportServiceImpl {
         report.put("liabTotal", liabTotal);
         report.put("equityTotal", equityTotal);
         report.put("liabEquityTotal", liabTotal.add(equityTotal));
+        report.put("balanceDifference", assetTotal.subtract(liabTotal).subtract(equityTotal));
         return report;
     }
 
@@ -141,6 +160,8 @@ public class ReportServiceImpl {
         BigDecimal operating = BigDecimal.ZERO;
         BigDecimal investing = BigDecimal.ZERO;
         BigDecimal financing = BigDecimal.ZERO;
+        BigDecimal unclassified = BigDecimal.ZERO;
+        long unclassifiedCount = 0;
 
         for (Map<String, Object> row : rows) {
             BigDecimal amount = toDecimal(row.get("amount"));
@@ -157,9 +178,12 @@ public class ReportServiceImpl {
             } else if ("investing".equals(group)) {
                 investingItems.add(item);
                 investing = investing.add(amount);
-            } else {
+            } else if ("financing".equals(group)) {
                 financingItems.add(item);
                 financing = financing.add(amount);
+            } else {
+                unclassified = unclassified.add(amount);
+                unclassifiedCount += ((Number) row.get("journalCount")).longValue();
             }
         }
 
@@ -173,7 +197,9 @@ public class ReportServiceImpl {
         report.put("operating", operating);
         report.put("investing", investing);
         report.put("financing", financing);
-        report.put("net", operating.add(investing).add(financing));
+        report.put("unclassified", unclassified);
+        report.put("unclassifiedCount", unclassifiedCount);
+        report.put("net", operating.add(investing).add(financing).add(unclassified));
         return report;
     }
 
